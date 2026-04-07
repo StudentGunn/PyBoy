@@ -1,0 +1,64 @@
+Bible GB Exodus Trace
+=====================
+
+ROM size: 1048576 bytes
+Header cart type (0x0147): 0x00
+Header ROM size byte (0x0148): 0x00
+Header RAM size byte (0x0149): 0x00
+Header checksum stored/computed: 0xE7 / 0xE7 -> match=True
+Global checksum stored/computed: 0x0000 / 0x3B76 -> match=False
+
+Snapshots
+---------
+[menu] main menu visible
+ frame=1000 pc=0x77D1 sp=0xC0F9 bank=1 bank_low=0
+ af=0x9940 bc=0xF024 de=0x9A00 hl=0xFF44 [hl]=0x00
+ ly=0x00 lcdc=0x83 scx=0x04 scy=0x00
+ code=7E FE 90 C2 D1 77 C9 21
+
+[after_A] opened book list
+ frame=1020 pc=0x77D2 sp=0xC0FB bank=1 bank_low=0
+ af=0x9940 bc=0xF024 de=0x0000 hl=0xFF44 [hl]=0x00
+ ly=0x00 lcdc=0x87 scx=0x04 scy=0x00
+ code=FE 90 C2 D1 77 C9 21 44
+
+[after_DOWN] screen turns blank when moving toward Exodus
+ frame=1040 pc=0x77D2 sp=0xC0F9 bank=1 bank_low=0
+ af=0x9940 bc=0xF024 de=0x0000 hl=0xFF44 [hl]=0x00
+ ly=0x00 lcdc=0x87 scx=0x04 scy=0x00
+ code=FE 90 C2 D1 77 C9 21 44
+
+[wait_120] after waiting 120 more frames
+ frame=1160 pc=0x77D1 sp=0xC0F9 bank=1 bank_low=0
+ af=0x9940 bc=0xF024 de=0x0000 hl=0xFF44 [hl]=0x00
+ ly=0x00 lcdc=0x87 scx=0x04 scy=0x00
+ code=7E FE 90 C2 D1 77 C9 21
+
+[wait_480] after waiting 480 more frames
+ frame=1640 pc=0x77D1 sp=0xC0F9 bank=1 bank_low=0
+ af=0x9940 bc=0xF024 de=0x0000 hl=0xFF44 [hl]=0x00
+ ly=0x00 lcdc=0x87 scx=0x04 scy=0x00
+ code=7E FE 90 C2 D1 77 C9 21
+
+[wait_1200] after waiting 1200 more frames
+ frame=2840 pc=0x77D1 sp=0xC0F9 bank=1 bank_low=0
+ af=0x9940 bc=0xF024 de=0x0000 hl=0xFF44 [hl]=0x00
+ ly=0x00 lcdc=0x87 scx=0x04 scy=0x00
+ code=7E FE 90 C2 D1 77 C9 21
+
+Mapper/control writes observed
+-----------------------------
+Total writes to 0x0000-0x7FFF captured: 1
+First 50 writes:
+ frame=   64 addr=0x0000 value=0x01 bank_before=1
+
+Writes after pressing A: 0
+Writes after pressing DOWN: 0
+
+Interpretation
+--------------
+- The header checksum is valid, so cartridge.py is not rejecting the ROM for checksum reasons.
+- The ROM is loaded as ROMOnly with many banks available.
+- No mapper/control writes are observed when the screen turns blank after the DOWN input.
+- The CPU stays around code bytes 7E FE 90 C2 D1 77 C9, which corresponds to a wait loop for LY == 0x90 (VBlank).
+- That means the next issue to tackle is not checksum validation; it is the menu redraw/timing/display path or an unsupported cart behavior that happens before the blank screen.

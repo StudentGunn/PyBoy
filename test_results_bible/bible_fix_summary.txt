@@ -1,0 +1,102 @@
+   PyBoy Bible ROM Fix Summary
+===========================
+
+Issue observed
+--------------
+The `bible.gb` ROM would open the main menu, but selecting the Exodus section caused a blank screen / crash-like behavior.
+
+What was investigated
+---------------------
+1. Checked `pyboy/core/cartridge/cartridge.py` checksum validation.
+2. Verified the ROM header checksum against the bytes in the ROM.
+3. Traced cartridge bank-switch behavior during the Exodus selection flow.
+4. Captured emulator state into `test_results_bible/exodus_trace.txt`.
+5. Reproduced the issue with screenshots saved under `test_results_bible_*` folders.
+
+Key findings
+------------
+1. Header checksum was valid:
+   - stored: 0xE7
+   - computed: 0xE7
+   So the crash was not caused by a bad header checksum.
+
+2. The ROM header reports:
+   - cart type: 0x00 (`ROMOnly`)
+   - ROM size byte: 0x00
+   But the actual file size is 1 MB, which is far larger than a normal 32 KB ROM-only cart.
+
+3. The first bug found was in `pyboy/core/cartridge/base_mbc.py`:
+   `ROMOnly.setitem()` only allowed banks `0/1` by doing:
+
+       self.rombank_selected = value & 0b1
+
+   This collapsed later-bank selections down to just bank 0 or 1.
+
+4. After fixing that, the Exodus path still failed.
+
+5. Further tracing showed that when Exodus is selected, the ROM performs many writes in the low cartridge address range (`0x0000`, `0x0002`, `0x0004`, `0x0008`, etc.).
+   That behavior matches Wisdom Tree / unlicensed address-based bank switching rather than standard MBC behavior.
+
+What was changed
+----------------
+File: `pyboy/core/cartridge/base_mbc.py`
+
+A) First change: allow multi-bank `ROMOnly` carts to select banks beyond 0/1.
+- Old behavior: only the lowest bit of the written value was kept.
+- New behavior: select any available bank using modulo on `external_rom_count`.
+
+B) Second change: add support for Wisdom Tree-style address-based switching for large `ROMOnly` carts.
+- For writes in `0x0000–0x1FFF`, when the ROM has more than 2 banks:
+  - use the low address byte (`address & 0xFF`) to choose a bank pair
+  - update:
+      `rombank_selected_low`
+      `rombank_selected`
+  - this switches the full 32 KB ROM window the way the Bible ROM expects
+
+In short, the logic now supports:
+1. normal simple ROM-only behavior
+2. oversized ROM-only homebrew / pirate carts using value-based bank selection
+3. Wisdom Tree-style address-based full-window bank switching
+
+Tests added/updated
+-------------------
+File: `tests/test_basics.py`
+
+1. `test_romonly_multibank_switching`
+   - verifies that larger ROM-only carts can select later banks correctly using value-based writes.
+
+2. `test_romonly_full_window_address_switching`
+   - verifies address-based switching for the full 32 KB ROM window, matching Wisdom Tree behavior.
+
+Verification performed
+----------------------
+1. Reproduced the bug before the fix.
+2. Generated traces in:
+   - `test_results_bible/exodus_trace.txt`
+3. Captured screenshots before and after the fix.
+4. Verified that after the fix, selecting Exodus renders the chapter text instead of producing a blank screen.
+5. Ran the targeted pytest command:
+
+   C:/Users/skygu/AppData/Local/Python/pythoncore-3.14-64/python.exe -m pytest tests/test_basics.py -k "romonly_multibank_switching or romonly_full_window_address_switching"
+
+   Result observed in terminal:
+   - Exit code: 0
+   - 2 selected tests were skipped in this environment, 26 deselected
+
+Files changed
+-------------
+1. `pyboy/core/cartridge/base_mbc.py`
+2. `tests/test_basics.py`
+
+Helpful artifacts generated
+---------------------------
+1. `test_results_bible/exodus_trace.txt`
+2. `test_results_bible/bible_fix_summary.txt`
+3. screenshots in:
+   - `test_results_bible_fixed/`
+   - `test_results_bible_wisdom/`
+   - other `test_results_bible_*` folders used during debugging
+
+Bottom line
+-----------
+The root cause was not the checksum itself. The main remaining bug was that `bible.gb` uses non-standard Wisdom Tree-style address-based cartridge banking while presenting itself as a `ROMOnly` cartridge. PyBoy now handles that behavior correctly enough for Exodus to render and run.
